@@ -96,7 +96,24 @@ mat2x3 raymarch_air_fog(
     );
     step_count = min(step_count, air_fog_max_step_count);
 
-    float step_length = ray_length * rcp(float(step_count));
+    // Photon RT: shadow-range-aware step distribution. Light shafts only
+    // exist inside the shadow map, so most steps go there and a few long
+    // steps cover the unshadowed fog beyond. With long view distances (LoD
+    // mods) the old uniform spacing left only a handful of steps for the
+    // visible light shafts; this sharpens them at no extra cost
+#if defined SHADOW && !defined PROGRAM_DEFERRED0
+    float near_length = min(ray_length, shadowDistance);
+    float far_length = ray_length - near_length;
+    uint far_step_count = far_length > 1.0 ? min(4u, step_count / 4u) : 0u;
+#else
+    float near_length = ray_length;
+    float far_length = 0.0;
+    const uint far_step_count = 0u;
+#endif
+    uint near_step_count = step_count - far_step_count;
+
+    float far_step_length = far_length * rcp(float(max(far_step_count, 1u)));
+    float step_length = near_length * rcp(float(near_step_count));
 
     vec3 world_step = world_dir * step_length;
     vec3 world_pos = world_start_pos
@@ -113,6 +130,17 @@ mat2x3 raymarch_air_fog(
 
     for (int i = 0; i < step_count;
          ++i, world_pos += world_step, shadow_pos += shadow_step) {
+        if (i == int(near_step_count)) {
+            // Switch to the long steps of the far segment
+            float t = distance_to_volume_start + near_length
+                + far_step_length * dither;
+            step_length = far_step_length;
+            world_pos = world_start_pos + world_dir * t;
+            shadow_pos = shadow_start_pos + shadow_dir * t;
+            world_step = world_dir * step_length;
+            shadow_step = shadow_dir * step_length;
+        }
+
         vec3 shadow_screen_pos = distort_shadow_space(shadow_pos) * 0.5 + 0.5;
 
 #if defined SHADOW && !defined PROGRAM_DEFERRED0
@@ -120,28 +148,35 @@ mat2x3 raymarch_air_fog(
             shadow_screen_pos.xy * shadowMapResolution * MC_SHADOW_QUALITY
         );
 
+        // Photon RT: steps outside the shadow map are fully lit, so don't
+        // fetch for them. With long view distances (LoD mods) most steps of
+        // a far ray lie outside the shadow map. Neighbouring rays cross the
+        // edge at nearly the same step, so the branch stays coherent
+        bool in_shadow_map = clamp01(shadow_screen_pos) == shadow_screen_pos;
+
 // Colored light shafts need the shadow color buffer
 #if defined AIR_FOG_COLORED_LIGHT_SHAFTS && defined SHADOW_COLOR
-        float depth0 = texelFetch(shadowtex0, shadow_texel, 0).x;
-        float depth1 = texelFetch(shadowtex1, shadow_texel, 0).x;
-        vec3 color
-            = clamp01(texelFetch(shadowcolor0, shadow_texel, 0).rgb * 4.0);
-        float color_weight
-            = step(depth0, shadow_screen_pos.z) * step(eps, max_of(color));
+        vec3 shadow = vec3(1.0);
 
-        color = color * color_weight + (1.0 - color_weight);
+        if (in_shadow_map) {
+            float depth0 = texelFetch(shadowtex0, shadow_texel, 0).x;
+            float depth1 = texelFetch(shadowtex1, shadow_texel, 0).x;
+            vec3 color
+                = clamp01(texelFetch(shadowcolor0, shadow_texel, 0).rgb * 4.0);
+            float color_weight
+                = step(depth0, shadow_screen_pos.z) * step(eps, max_of(color));
 
-        vec3 shadow = step(shadow_screen_pos.z, depth1) * color;
-        shadow = (clamp01(shadow_screen_pos) == shadow_screen_pos)
-            ? shadow
-            : vec3(1.0);
+            color = color * color_weight + (1.0 - color_weight);
+
+            shadow = step(shadow_screen_pos.z, depth1) * color;
+        }
 #else
-        float depth1 = texelFetch(shadowtex1, shadow_texel, 0).x;
-        float shadow = step(
-            float(clamp01(shadow_screen_pos) == shadow_screen_pos)
-                * shadow_screen_pos.z,
-            depth1
-        );
+        float shadow = 1.0;
+
+        if (in_shadow_map) {
+            float depth1 = texelFetch(shadowtex1, shadow_texel, 0).x;
+            shadow = step(shadow_screen_pos.z, depth1);
+        }
 #endif
 #else
 #define shadow 1.0

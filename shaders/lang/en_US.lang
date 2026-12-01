@@ -74,11 +74,11 @@ screen.nether_color                    = Static Color
 
 screen.distance_view                   = Distance View
 
-option.INFO                            = Photon Shaders
-value.INFO.0                           = §eby SixthSurge
-value.INFO.1                           = §aby SixthSurge
-value.INFO.2                           = §bby SixthSurge
-value.INFO.3                           = §dby SixthSurge
+option.INFO                            = Photon RT
+value.INFO.0                           = §ePhoton by SixthSurge
+value.INFO.1                           = §aPhoton by SixthSurge
+value.INFO.2                           = §bPhoton by SixthSurge
+value.INFO.3                           = §dPhoton by SixthSurge
 
 # World settings
 

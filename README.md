@@ -1,10 +1,51 @@
 <br><br>
 
-<h1 align = "center">Photon Shaders</h1>
+<h1 align = "center">Photon RT</h1>
 
-<p align = "center">A gameplay-focused shader pack for Minecraft</p>
+<p align = "center">A fork of <a href="https://github.com/sixthsurge/photon">Photon Shaders</a> by SixthSurge that pushes the lighting towards a ray-traced look while staying fast enough for high refresh rates</p>
 
 ![Screenshot](docs/images/rainbow.png)
+
+## What Photon RT changes
+
+### Lighting
+
+* **Screen-space global illumination (SSGI).** GTAO is replaced by a visibility-bitmask pass that computes ambient occlusion *and* coloured one-bounce indirect light in the same loop. Light bounces off nearby surfaces and picks up their colour: sunlit grass tints the walls green, a lava pool lights the cave around it, a red wall tints the floor next to it. Because the bounce radiance is read from the previous frame (which already contains last frame's bounce light), extra bounces build up over time at no extra cost.
+* **Directional coloured lights.** The coloured-light floodfill has no direction of its own. Photon RT takes the gradient of the light field to find where light comes from, so faces turned towards a torch are brighter than faces turned away.
+* **Coloured light reflections.** That same direction drives a GGX highlight: torches, lanterns and lava leave coloured glints on shiny and rain-wet surfaces.
+* **Glossy reflections without a PBR pack.** Photon only traced rough reflections with a LabPBR resource pack. Photon RT traces them for the built-in materials too (copper, metals, polished blocks and so on).
+* Coloured lights, coloured light shafts, water caustics and block entity shadows are on by default.
+
+### Performance work
+
+* **AO + GI in one pass.** The bitmask records which parts of the hemisphere are already occluded, so the same depth samples give both AO and bounce light. GI costs roughly what a second AO pass would.
+* **Cosine-weighted sectors.** The bitmask sectors are spaced uniformly in sin(θ) instead of θ, so every bit carries equal cosine-weighted solid angle. The visible fraction of the mask *is* the cosine-weighted visibility, so there's no per-sample cosine term and less noise.
+* **One reprojection per pixel.** Every GI sample reuses the pixel's own motion offset instead of reprojecting itself (one reprojection per pixel instead of about 32).
+* **Mip-cone radiance fetches.** Sparse, distant GI samples read a lower mip of the scene, so they act like small cones and need fewer samples.
+* **Shadow-range-aware volumetric light.** Light shafts only exist inside the shadow map, so the fog raymarch now spends almost all of its steps there and covers the unshadowed fog beyond with a few long steps. It also skips shadow-map fetches outside the map. With long view distances (Voxy, Distant Horizons) this makes god rays much sharper at the same cost.
+* **Lazy sky evaluation.** The atmosphere lookup is only done for sky pixels and border fog instead of for every pixel on screen.
+* **Gathered history depths.** The AO/GI upsampler reads its four depth samples with one `textureGather`.
+* **Removed passes and options that don't improve the image:** FXAA (redundant after TAA), motion blur, depth of field, debug views, distance view, tonemap comparison, white world, pixelated shadows.
+
+All new options live in the **Photon RT** screen at the top of the shader settings.
+
+### Development
+
+`tools/check.sh` compiles and links every program with your local OpenGL driver (via the LWJGL that ships with Minecraft), using Iris-style include resolution and option overrides:
+
+```sh
+tools/check.sh all                       # all dimensions, default settings
+tools/check.sh world0 VOXY=define SSGI=false
+```
+
+## Installation
+
+* Requires [Iris](https://irisshaders.dev/download) (coloured lights and several other features don't work on OptiFine)
+* Clone or download this repository into `.minecraft/shaderpacks/` (the folder can be loaded directly, no zip needed) and select it in the shader menu
+
+## License
+
+Photon RT is a derivative of Photon Shaders and is distributed under the [Photon Shaders License Agreement](LICENSE). Notably, it may **not** be redistributed on platforms that pay creators (Modrinth, CurseForge, ...) without SixthSurge's written permission.
 
 ## Acknowledgments
 
@@ -27,17 +68,7 @@
 * http://momentsingrapics.de/ - Blue noise texture
 * [NASA Scientific Visualization Studio](https://svs.gsfc.nasa.gov/4851) - Galaxy image
 
-## Installation
-
-* Photon can be used with [Iris](https://irisshaders.dev/download) (recommended) or [OptiFine](https://optifine.net/home)
-* Iris is a modern shader loader with far better performance, mod compatibility and developer features than OptiFine. Some features (Colored Lighting) will only work on Iris
-* Once you have your preferred shader loader installed, simply place the downloaded zip file in your `.minecraft/shaderpacks` folder
-
-### Downloads
-* [Releases](https://modrinth.com/shader/photon-shader/versions) (recommended)
-* [Lastest commit](https://github.com/sixthsurge/photon/archive/refs/heads/main.zip)
-
-## Features
+## Original Photon features
 * Fully revamped sky, lighting and water 
 * Detailed clouds with many layers and cloud types
 * Immersive weather system providing different skies each day

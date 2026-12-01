@@ -43,7 +43,7 @@ vec2 ssgi_sector_coord(vec2 angle) {
 uint ssgi_sector_mask(vec2 range) {
     uint a = uint(range.x * 32.0 + 0.5);
     uint b = uint(range.y * 32.0 + 0.5);
-    uint count = b - a;
+    uint count = b > a ? b - a : 0u;
     return count == 0u ? 0u : ((0xFFFFFFFFu >> (32u - count)) << a);
 }
 
