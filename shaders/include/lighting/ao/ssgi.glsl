@@ -18,8 +18,8 @@
   - Radiance is read from last frame's lit scene (colortex5). Because that
     image already contains last frame's indirect light, bounces accumulate
     over frames for free (albedo < 1 keeps it convergent).
-  - The pixel's own motion offset is reused for every sample instead of
-    reprojecting each sample (one reprojection per pixel instead of ~32).
+  - Only samples that uncover new sectors (and therefore add light) are
+    reprojected into last frame; occluded/redundant samples skip it.
   - The radiance mip level grows with sample spacing, so far samples act like
     small cones. Less noise for the same sample count.
   - Fog scattering in front of the pixel is subtracted once per pixel, so fog
@@ -57,7 +57,6 @@ vec2 compute_ssgi(
     vec3 view_normal,
     vec2 dither,
     bool is_lod,
-    vec2 history_offset,
     vec3 fog_scattering,
     out vec3 bent_normal,
     out vec3 indirect
@@ -148,7 +147,7 @@ vec2 compute_ssgi(
 
                 vec3 delta_front = sample_view - view_pos;
                 float dist_sq = length_squared(delta_front);
-                if (dist_sq > radius_sq) {
+                if (dist_sq > radius_sq || dist_sq < 1e-8) {
                     continue;
                 }
 
@@ -156,7 +155,8 @@ vec2 compute_ssgi(
 
                 vec2 cos_h = vec2(
                     dot(delta_front, viewer_dir) * inversesqrt(dist_sq),
-                    dot(delta_back, viewer_dir) * rcp_length(delta_back)
+                    dot(delta_back, viewer_dir)
+                        * inversesqrt(max(length_squared(delta_back), 1e-8))
                 );
                 cos_h = clamp(cos_h, -1.0, 1.0);
                 max_cos[side] = max(max_cos[side], cos_h.x);
@@ -171,12 +171,17 @@ vec2 compute_ssgi(
                     float spacing_px = 2.0 * t_lin * rcp_steps * extent_px;
                     float lod = clamp(log2(spacing_px) - 1.0, 0.0, 4.0);
 
-                    vec3 radiance = textureLod(
-                                        colortex5,
-                                        sample_uv + history_offset,
-                                        lod
+                    // Reproject this sample into last frame (per sample, so
+                    // silhouettes don't smear when the camera moves)
+                    vec2 history_uv = reproject_scene_space(
+                                          view_to_scene_space(sample_view),
+                                          false,
+                                          false
                     )
-                                        .rgb;
+                                          .xy;
+
+                    vec3 radiance
+                        = textureLod(colortex5, history_uv, lod).rgb;
                     radiance = max0(radiance - fog_scattering);
 
                     slice_light += radiance * float(bitCount(new_bits));

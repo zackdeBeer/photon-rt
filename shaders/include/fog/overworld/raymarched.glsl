@@ -102,9 +102,13 @@ mat2x3 raymarch_air_fog(
     // mods) the old uniform spacing left only a handful of steps for the
     // visible light shafts; this sharpens them at no extra cost
 #if defined SHADOW && !defined PROGRAM_DEFERRED0
-    float near_length = min(ray_length, shadowDistance);
+    // shadowDistance is measured from the camera, the ray from the volume start
+    float shadow_length
+        = min(ray_length, max0(shadowDistance - distance_to_volume_start));
+    uint far_step_count
+        = ray_length - shadow_length > 1.0 ? min(4u, step_count / 4u) : 0u;
+    float near_length = far_step_count > 0u ? shadow_length : ray_length;
     float far_length = ray_length - near_length;
-    uint far_step_count = far_length > 1.0 ? min(4u, step_count / 4u) : 0u;
 #else
     float near_length = ray_length;
     float far_length = 0.0;

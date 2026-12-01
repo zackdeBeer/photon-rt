@@ -20,7 +20,7 @@
 
 * **AO + GI in one pass.** The bitmask records which parts of the hemisphere are already occluded, so the same depth samples give both AO and bounce light. GI costs roughly what a second AO pass would.
 * **Cosine-weighted sectors.** The bitmask sectors are spaced uniformly in sin(θ) instead of θ, so every bit carries equal cosine-weighted solid angle. The visible fraction of the mask *is* the cosine-weighted visibility, so there's no per-sample cosine term and less noise.
-* **One reprojection per pixel.** Every GI sample reuses the pixel's own motion offset instead of reprojecting itself (one reprojection per pixel instead of about 32).
+* **Reproject only what contributes.** A GI sample is only reprojected into last frame when it uncovers new sectors of the bitmask, i.e. when it actually adds light; occluded or redundant samples skip it.
 * **Mip-cone radiance fetches.** Sparse, distant GI samples read a lower mip of the scene, so they act like small cones and need fewer samples.
 * **Shadow-range-aware volumetric light.** Light shafts only exist inside the shadow map, so the fog raymarch now spends almost all of its steps there and covers the unshadowed fog beyond with a few long steps. It also skips shadow-map fetches outside the map. With long view distances (Voxy, Distant Horizons) this makes god rays much sharper at the same cost.
 * **Lazy sky evaluation.** The atmosphere lookup is only done for sky pixels and border fog instead of for every pixel on screen.

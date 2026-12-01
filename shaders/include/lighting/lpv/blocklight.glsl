@@ -165,9 +165,10 @@ vec3 get_lpv_specular(Material material, vec3 normal, vec3 world_dir) {
         fresnel = fresnel_dielectric(LoH, material.f0.x);
     }
 
-    // Floodfill light is a broad source, widen the lobe accordingly so that
-    // glints stay soft and stable instead of sparkling
-    float alpha = clamp(material.roughness + 0.08, 0.1, 1.0);
+    // Floodfill light is a broad source and its gradient is only smooth at
+    // voxel scale, so keep the lobe wide: glints stay soft and stable
+    // instead of sparkling or showing voxel edges
+    float alpha = clamp(material.roughness + 0.15, 0.25, 1.0);
     float alpha_sq = alpha * alpha;
 
     float d = distribution_ggx(NoH * NoH, alpha_sq);

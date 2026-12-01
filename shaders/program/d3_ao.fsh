@@ -187,7 +187,6 @@ void main() {
         view_normal,
         dither,
         is_lod,
-        previous_screen_pos.xy - uv,
         fog_scattering,
         bent_normal,
         indirect
