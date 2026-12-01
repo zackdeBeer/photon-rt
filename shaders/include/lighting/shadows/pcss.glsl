@@ -206,14 +206,6 @@ vec3 get_filtered_shadows(
         = 0.1 - 0.2 * fract(scene_pos + cameraPosition + flat_normal * 0.01);
     edge_factor -= edge_factor * skylight;
 
-#ifdef PIXELATED_SHADOWS
-    // Snap position to the nearest block texel
-    const float pixel_scale = float(PIXELATED_SHADOWS_RESOLUTION);
-    scene_pos = scene_pos + cameraPosition;
-    scene_pos = floor(scene_pos * pixel_scale + 0.01) * rcp(pixel_scale)
-        + (0.5 / pixel_scale);
-    scene_pos = scene_pos - cameraPosition;
-#endif
 
     vec3 shadow_view_pos
         = transform(shadowModelView, scene_pos + bias + edge_factor);

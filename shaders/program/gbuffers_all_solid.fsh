@@ -404,9 +404,6 @@ void main() {
 #endif
 #endif
 
-#ifdef WHITE_WORLD
-    base_color.rgb = vec3(1.0);
-#endif
 
 #if defined PROGRAM_GBUFFERS_TERRAIN && defined VANILLA_AO
 #if SHADER_AO != SHADER_AO_NONE

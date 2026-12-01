@@ -15,10 +15,6 @@ out vec2 uv;
 
 flat out float exposure;
 
-#if DEBUG_VIEW == DEBUG_VIEW_HISTOGRAM
-flat out vec4[HISTOGRAM_BINS / 4] histogram_pdf;
-flat out float histogram_selected_bin;
-#endif
 
 uniform sampler2D colortex0; // Scene color
 uniform sampler2D colortex5; // Scene history
@@ -170,13 +166,6 @@ void main() {
     exposure = mix(target_exposure, previous_exposure, blend_weight);
 #endif
 
-#if AUTO_EXPOSURE == AUTO_EXPOSURE_HISTOGRAM \
-    && DEBUG_VIEW == DEBUG_VIEW_HISTOGRAM
-    for (int i = 0; i < HISTOGRAM_BINS; ++i) {
-        histogram_pdf[i >> 2][i & 3] = pdf[i];
-    }
-    histogram_selected_bin = get_bin_from_luminance(luminance);
-#endif
 
     gl_Position = vec4(gl_Vertex.xy * 2.0 - 1.0, 0.0, 1.0);
 }

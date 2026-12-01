@@ -20,10 +20,6 @@ in vec2 uv;
 
 flat in float exposure;
 
-#if DEBUG_VIEW == DEBUG_VIEW_HISTOGRAM
-flat in vec4[HISTOGRAM_BINS / 4] histogram_pdf;
-flat in float histogram_selected_bin;
-#endif
 
 // ------------
 //   Uniforms
@@ -243,30 +239,6 @@ vec3 neighborhood_clipping(
     return history_color;
 }
 
-#if AUTO_EXPOSURE == AUTO_EXPOSURE_HISTOGRAM \
-    && DEBUG_VIEW == DEBUG_VIEW_HISTOGRAM
-void draw_histogram(ivec2 texel) {
-    const int width = 512;
-    const int height = 256;
-
-    const vec3 white = vec3(1.0);
-    const vec3 black = vec3(0.0);
-    const vec3 red = vec3(1.0, 0.0, 0.0);
-
-    vec2 coord = texel / vec2(width, height);
-
-    if (all(lessThan(texel, ivec2(width, height)))) {
-        int index = int(HISTOGRAM_BINS * coord.x);
-        float threshold = coord.y;
-
-        result.rgb
-            = histogram_pdf[index >> 2][index & 3] > threshold ? black : white;
-
-        float median = max0(1.0 - abs(index - histogram_selected_bin));
-        result.rgb = mix(result.rgb, red, median) / exposure;
-    }
-}
-#endif
 
 void main() {
     ivec2 texel = ivec2(gl_FragCoord.xy * taau_render_scale);
@@ -386,10 +358,6 @@ void main() {
         result.a = exposure;
     }
 
-#if AUTO_EXPOSURE == AUTO_EXPOSURE_HISTOGRAM \
-    && DEBUG_VIEW == DEBUG_VIEW_HISTOGRAM
-    draw_histogram(texel);
-#endif
 
     bloom_input = result.rgb;
 }

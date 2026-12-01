@@ -7,6 +7,7 @@ profile.ultra                          = §dUltra
 
 # Screens
 
+screen.rt                              = §6Photon RT
 screen.world                           = World
 screen.lighting                        = Lighting
 screen.sky                             = Sky
@@ -819,4 +820,23 @@ option.PHOTONICS_RESTIR_SOFT_SHADOWS      = Soft Shadows
 option.PHOTONICS_RESTIR_COMBINED_GI       = Include Skylight GI
 option.PHOTONICS_RESTIR_COMBINED_GI.comment = Whether Gi should be ran through ReSTIR's denoiser instead of its usual path. \nResults in much sharper Gi, at the cost of performance.
 
-
+# Photon RT
+screen.rt.comment                         = Ray-traced-style lighting added by Photon RT
+option.SSGI                               = Global Illumination
+option.SSGI.comment                       = Screen-space global illumination. Light bounces off nearby surfaces and picks up their colour (a red wall tints the floor, a lit lava pool glows on the cave walls). Computed in the same pass as ambient occlusion, so it costs little more than GTAO. Replaces the Shader AO setting while enabled
+option.SSGI_INTENSITY                     = GI Intensity
+option.SSGI_INTENSITY.comment             = Strength of the bounce light
+option.SSGI_RADIUS                        = GI Radius
+option.SSGI_RADIUS.comment                = How far (in blocks) light can bounce from. Larger reaches further but gets noisier
+option.SSGI_THICKNESS                     = GI Thickness
+option.SSGI_THICKNESS.comment             = Assumed thickness of objects seen in the depth buffer. Lower lets light pass behind thin objects, higher makes occlusion stronger
+option.SSGI_SLICES                        = GI Directions
+option.SSGI_SLICES.comment                = Number of directions sampled per pixel. More is smoother but slower
+option.SSGI_STEPS                         = GI Samples
+option.SSGI_STEPS.comment                 = Samples per direction. More gives finer detail but costs performance
+option.COLORED_LIGHTS_DIRECTIONAL         = Directional Coloured Light
+option.COLORED_LIGHTS_DIRECTIONAL.comment = Coloured block light shades faces depending on whether they face the light source, instead of lighting all sides equally
+option.COLORED_LIGHTS_DIRECTIONAL_STRENGTH = Directional Strength
+option.COLORED_LIGHTS_SPECULAR            = Coloured Light Reflections
+option.COLORED_LIGHTS_SPECULAR.comment    = Torches, lanterns, lava and other light sources produce coloured highlights on shiny and wet surfaces
+option.COLORED_LIGHTS_SPECULAR_I          = Reflection Intensity

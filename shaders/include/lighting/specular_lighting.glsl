@@ -315,8 +315,10 @@ vec3 get_specular_reflections(
     screen_pos = view_to_screen_space(SSRT_PROJECTION_MATRIX, view_pos, true);
 #endif
 
-#if defined SSR_ROUGHNESS_SUPPORT && defined SPECULAR_MAPPING
-    if (!is_water) { // Rough reflection
+#if defined SSR_ROUGHNESS_SUPPORT     && (defined SPECULAR_MAPPING || defined HARDCODED_SPECULAR)
+    // Photon RT: glossy reflections also work with the built-in materials, no
+    // PBR resource pack needed. Near-mirror surfaces skip the multi-ray path.
+    if (!is_water && material.roughness > 0.015) { // Rough reflection
         float mip_level
             = min(8.0 * (1.0 - pow8(1.0 - material.roughness)), 5.0);
 
