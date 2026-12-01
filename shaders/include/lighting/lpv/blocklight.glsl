@@ -74,7 +74,12 @@ vec3 get_lpv_blocklight(
                 - lpv_luminance(sample_pos - t1 * texel_size);
             float grad_t2 = lpv_luminance(sample_pos + t2 * texel_size)
                 - lpv_luminance(sample_pos - t2 * texel_size);
-            float grad_n = lpv_luminance(sample_pos + n * texel_size) - lum_c;
+            // If the voxel in front of the face is brighter than the one past
+            // it, the light is right against the face (e.g. the wall a torch
+            // hangs on): the light comes from the front, not from behind the
+            // surface, so only the magnitude of the normal difference counts
+            float grad_n
+                = abs(lpv_luminance(sample_pos + n * texel_size) - lum_c);
 
             vec3 grad = 0.5 * (t1 * grad_t1 + t2 * grad_t2) + n * grad_n;
             float grad_len = length(grad);
@@ -86,14 +91,13 @@ vec3 get_lpv_blocklight(
                 = lpv_blocklight * (1.25 * BLOCKLIGHT_I * darkness_factor);
 
 #ifdef COLORED_LIGHTS_DIRECTIONAL
-            // Normalised half-Lambert: faces turned towards the light get
-            // brighter, faces turned away darker
-            float half_lambert = sqr(0.5 * dot(normal, lpv_light_dir) + 0.5);
-            lpv_blocklight *= mix(
-                1.0,
-                0.35 + 1.15 * half_lambert,
-                lpv_directionality * COLORED_LIGHTS_DIRECTIONAL_STRENGTH
-            );
+            // Energy-neutral directional shading: faces turned towards the
+            // light get brighter, faces turned away darker, faces side-on to
+            // it (e.g. the ground around a torch) keep the floodfill value.
+            // Averaged over all orientations the brightness is unchanged
+            lpv_blocklight *= 1.0
+                + (COLORED_LIGHTS_DIRECTIONAL_STRENGTH * lpv_directionality)
+                    * dot(normal, lpv_light_dir);
 #endif
         }
 #endif

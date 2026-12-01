@@ -166,7 +166,7 @@ const float wetnessHalflife         = 70.0;
 // Colored Lights Settings
 
   #define COLORED_LIGHTS_DIRECTIONAL
-  #define COLORED_LIGHTS_DIRECTIONAL_STRENGTH 0.75 // [0.00 0.25 0.50 0.75 1.00]
+  #define COLORED_LIGHTS_DIRECTIONAL_STRENGTH 0.50 // [0.00 0.25 0.50 0.75 1.00]
   #define COLORED_LIGHTS_SPECULAR
   #define COLORED_LIGHTS_SPECULAR_I 1.00 // [0.00 0.25 0.50 0.75 1.00 1.25 1.50 2.00 3.00]
 

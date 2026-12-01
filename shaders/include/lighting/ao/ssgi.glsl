@@ -210,6 +210,12 @@ vec2 compute_ssgi(
     float rcp_weight_sum = rcp(max(weight_sum, eps));
     ao *= rcp_weight_sum;
     indirect *= rcp_weight_sum;
+
+    // Multi-bounce approximation (same as Photon's GTAO). The traced bounce
+    // only sees on-screen light within the radius; this keeps the ambient
+    // level of corners in line with Photon instead of darkening everything
+    const float surround_albedo = 0.2;
+    ao /= surround_albedo * ao + (1.0 - surround_albedo);
     ambient_sss *= rcp(float(SSGI_SLICES));
 
     bent_normal = normalize(normalize(bent_normal) - 0.5 * viewer_dir);
