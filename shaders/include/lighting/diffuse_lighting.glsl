@@ -254,6 +254,12 @@ vec3 get_diffuse_lighting(
     if (DO_BOUNCED_LIGHTING) {
         bounced = 0.033 * (1.0 - shadows) * (1.0 - 0.1 * max0(normal.y))
             * pow1d5(ao + eps) * pow4(light_levels.y) * BOUNCED_LIGHT_I;
+
+#if defined SSGI && defined PROGRAM_DEFERRED4
+        // Real on-screen bounce light comes from SSGI now; keep part of the
+        // approximation for light bounced from off-screen surfaces
+        bounced *= 0.5;
+#endif
     }
 
     vec3 sss = sss_approx(

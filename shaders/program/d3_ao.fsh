@@ -16,7 +16,13 @@ layout(
 ) out vec4 ambient; // ao, ambient SSS, octahedrally encoded bent normal
 layout(location = 1) out vec2 ambient_history_data; // depth, pixel age
 
+#ifdef SSGI
+layout(location = 2) out vec4 indirect_out; // one-bounce indirect radiance
+
+/* RENDERTARGETS: 6,14,17 */
+#else
 /* RENDERTARGETS: 6,14 */
+#endif
 
 in vec2 uv;
 
@@ -32,6 +38,16 @@ uniform sampler2D colortex6; // ambient lighting data
 uniform sampler2D colortex14; // ambient lighting history data
 
 uniform sampler2D depthtex1;
+
+#ifdef SSGI
+uniform sampler2D colortex5; // previous frame scene color
+uniform sampler2D colortex7; // previous frame fog scattering
+uniform sampler2D colortex17; // indirect lighting history
+
+/*
+const bool colortex5MipmapEnabled = true;
+*/
+#endif
 
 uniform mat4 gbufferModelView;
 uniform mat4 gbufferModelViewInverse;
@@ -73,7 +89,9 @@ uniform bool world_age_changed;
 #include "/include/utility/slerp.glsl"
 #include "/include/utility/space_conversion.glsl"
 
-#if SHADER_AO == SHADER_AO_SSAO
+#if defined SSGI
+#include "/include/lighting/ao/ssgi.glsl"
+#elif SHADER_AO == SHADER_AO_SSAO
 #include "/include/lighting/ao/ssao.glsl"
 #endif
 
@@ -131,6 +149,9 @@ void main() {
     if (depth == 1.0) {
         ambient = vec4(1.0, 0.0, 0.0, 0.0);
         ambient_history_data = vec2(0.0);
+#ifdef SSGI
+        indirect_out = vec4(0.0);
+#endif
         return;
     }
 
@@ -156,7 +177,26 @@ void main() {
     vec2 ao;
     vec3 bent_normal;
 
-#if SHADER_AO == SHADER_AO_NONE
+#if defined SSGI
+    vec3 indirect;
+    vec3 fog_scattering = texture(colortex7, previous_screen_pos.xy).rgb;
+
+    ao = compute_ssgi(
+        screen_pos,
+        view_pos,
+        view_normal,
+        dither,
+        is_lod,
+        previous_screen_pos.xy - uv,
+        fog_scattering,
+        bent_normal,
+        indirect
+    );
+
+    if (is_hand) {
+        indirect = vec3(0.0);
+    }
+#elif SHADER_AO == SHADER_AO_NONE
     ao = vec2(1.0, 0.0);
     bent_normal = view_normal;
 #elif SHADER_AO == SHADER_AO_SSAO
@@ -237,12 +277,26 @@ void main() {
         ao = mix(ao, history.xy, history_weight);
         bent_normal = slerp(bent_normal, history_bent_normal, history_weight);
 
+#ifdef SSGI
+        vec3 indirect_history
+            = max0(texture(colortex17, previous_screen_pos.xy).rgb);
+        indirect = mix(indirect, indirect_history, history_weight);
+#endif
+
         ambient = vec4(ao, bent_normal.xy * 0.5 + 0.5);
         ambient_history_data = vec2(1.0 - depth, pixel_age + 1.0);
     } else {
         ambient = vec4(ao, bent_normal.xy * 0.5 + 0.5);
         ambient_history_data = vec2(0.0);
     }
+
+#ifdef SSGI
+    // Guard against NaN/inf poisoning the history
+    indirect_out = vec4(
+        any(isnan(indirect)) || any(isinf(indirect)) ? vec3(0.0) : indirect,
+        1.0
+    );
+#endif
 
     if (is_hand) {
         ambient_history_data.x = 1.0;

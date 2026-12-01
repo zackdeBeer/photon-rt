@@ -56,6 +56,10 @@ uniform sampler2D colortex11; // clouds history
 uniform sampler2D colortex12; // clouds data
 uniform sampler2D colortex14; // ambient lighting history data
 
+#ifdef SSGI
+uniform sampler2D colortex17; // screen-space indirect lighting
+#endif
+
 #if defined WORLD_OVERWORLD && defined GALAXY
 uniform sampler2D colortex13;
 #define galaxy_sampler colortex13
@@ -229,7 +233,10 @@ void main() {
 
 #if defined WORLD_OVERWORLD
     // Atmosphere
+    // Photon RT: evaluated lazily. Terrain pixels only need it for blocky
+    // clouds or inside the border fog, so most of the screen skips the LUT
 
+#ifdef BLOCKY_CLOUDS
     vec3 atmosphere = atmosphere_scattering(
         direction_world,
         sun_color,
@@ -238,6 +245,7 @@ void main() {
         moon_dir,
         /* use_klein_nishina_phase */ depth == 1.0
     );
+#endif
 
     // Read clouds/aurora/crepuscular rays
 
@@ -284,6 +292,16 @@ void main() {
 
     if (depth == 1.0) { // Sky
 #if defined WORLD_OVERWORLD
+#ifndef BLOCKY_CLOUDS
+        vec3 atmosphere = atmosphere_scattering(
+            direction_world,
+            sun_color,
+            sun_dir,
+            moon_color,
+            moon_dir,
+            /* use_klein_nishina_phase */ true
+        );
+#endif
         fragment_color = draw_sky(
             direction_world,
             atmosphere,
@@ -321,10 +339,24 @@ void main() {
         vec4 ambient_10 = texelFetch(colortex6, p10, 0);
         vec4 ambient_01 = texelFetch(colortex6, p01, 0);
         vec4 ambient_11 = texelFetch(colortex6, p11, 0);
-        float ambient_depth_00 = texelFetch(colortex14, i, 0).x;
-        float ambient_depth_10 = texelFetch(colortex14, p10, 0).x;
-        float ambient_depth_01 = texelFetch(colortex14, p01, 0).x;
-        float ambient_depth_11 = texelFetch(colortex14, p11, 0).x;
+        // Photon RT: one gather instead of four fetches
+        // (gather order: (0,1), (1,1), (1,0), (0,0))
+        vec4 ambient_depths = textureGather(
+            colortex14,
+            (vec2(i) + 1.0) / vec2(textureSize(colortex14, 0)),
+            0
+        );
+        float ambient_depth_00 = ambient_depths.w;
+        float ambient_depth_10 = ambient_depths.z;
+        float ambient_depth_01 = ambient_depths.x;
+        float ambient_depth_11 = ambient_depths.y;
+
+#ifdef SSGI
+        vec3 indirect_00 = texelFetch(colortex17, i, 0).rgb;
+        vec3 indirect_10 = texelFetch(colortex17, p10, 0).rgb;
+        vec3 indirect_01 = texelFetch(colortex17, p01, 0).rgb;
+        vec3 indirect_11 = texelFetch(colortex17, p11, 0).rgb;
+#endif
 
         // Unpack gbuffer data
 
@@ -428,13 +460,27 @@ void main() {
         vec4 ambient_upscaled;
         float weight_sum = w00 + w10 + w01 + w11;
 
+#ifdef SSGI
+        vec3 indirect;
+#endif
+
         if (abs(weight_sum) > eps) {
+            float rcp_weight_sum = rcp(weight_sum);
+
             ambient_upscaled = ambient_00 * w00 + ambient_10 * w10
                 + ambient_01 * w01 + ambient_11 * w11;
+            ambient_upscaled *= rcp_weight_sum;
 
-            ambient_upscaled *= rcp(weight_sum);
+#ifdef SSGI
+            indirect = indirect_00 * w00 + indirect_10 * w10
+                + indirect_01 * w01 + indirect_11 * w11;
+            indirect *= rcp_weight_sum;
+#endif
         } else {
             ambient_upscaled = ambient_00;
+#ifdef SSGI
+            indirect = indirect_00;
+#endif
         }
 
         float ao = ambient_upscaled.x;
@@ -573,6 +619,22 @@ void main() {
             LoV
         );
 
+        // Screen-space indirect lighting (one bounce, accumulates over frames)
+
+#ifdef SSGI
+        if (!is_hand) {
+            fragment_color += indirect * material.albedo
+                * (SSGI_INTENSITY
+                   * mix(1.0, metal_diffuse_amount, float(material.is_metal)));
+        }
+#endif
+
+        // Specular highlight from coloured lights
+
+#if defined COLORED_LIGHTS && defined COLORED_LIGHTS_SPECULAR     && !defined PHOTONICS_DIFFUSE
+        fragment_color += get_lpv_specular(material, normal, direction_world) * ao;
+#endif
+
         // Specular highlight
 
 #if defined WORLD_OVERWORLD || defined WORLD_END
@@ -620,7 +682,20 @@ void main() {
         float view_distance = length(position_view);
 
 #ifdef BORDER_FOG
+        float border_fog = border_fog(position_scene, direction_world);
+
+        if (border_fog < 1.0) {
 #if defined WORLD_OVERWORLD
+#ifndef BLOCKY_CLOUDS
+        vec3 atmosphere = atmosphere_scattering(
+            direction_world,
+            sun_color,
+            sun_dir,
+            moon_color,
+            moon_dir,
+            /* use_klein_nishina_phase */ false
+        );
+#endif
         vec3 horizon_dir = normalize(
             vec3(direction_world.xz, min(direction_world.y, -0.1)).xzy
         );
@@ -642,8 +717,8 @@ void main() {
             = texture(colortex4, project_sky(direction_world)).rgb;
 #endif
 
-        float border_fog = border_fog(position_scene, direction_world);
         fragment_color = mix(border_fog_color, fragment_color, border_fog);
+        }
 #endif
 
         vec4 fog = common_fog(view_distance, false);
